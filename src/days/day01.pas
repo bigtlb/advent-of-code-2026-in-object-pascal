@@ -20,18 +20,29 @@ type
  TPairHelper = specialize TArrayHelper<TCountPair>;
  TPairComparer = specialize TComparer<TCountPair>;
  TPairs = array of TCountPair;
+ TPairCompare = function(constref Left, Right: TCountPair): Integer;
+ TSortDir = (Ascending, Descending);
 
-function ByCountDesc(constref Left, Right: TCountPair): Integer;
-begin
-  Result := Right.Value - Left.Value;
-end;
 
 function ByCountAsc(constref Left, Right: TCountPair): Integer;
 begin
-  Result := Left.Value - Right.Value;
+  Result := CompareValue(Left.Value, Right.Value);
 end;
 
-function GetResultThree(const Pairs: array of TCountPair): String;
+function ByCountDesc(constref Left, Right: TCountPair): Integer;
+begin
+  Result := ByCountAsc(Right, Left);
+end;
+
+const
+  Comparers: array[TSortDir] of TPairCompare = (@ByCountAsc, @ByCountDesc);
+
+procedure Sort(var Pairs: TPairs; Direction: TSortDir);
+begin
+  TPairHelper.Sort(Pairs, TPairComparer.Construct(Comparers[Direction]));
+end;
+
+function GetResult(const Pairs: TPairs): String;
 var
   Total: Int64;
   I: Integer;
@@ -43,7 +54,7 @@ begin
     if I > 0 then
       Result := Result + ', ';
     Result := Result + Pairs[I].Key + ' @ ' + IntToStr(Pairs[I].Value);
-    Total := Total * StrToInt(Pairs[I].Key);
+    Total := Total * StrToInt64(Pairs[I].Key);
   end;
   Result :=  Result + ') ' + IntToStr(Total);
 end;
@@ -71,22 +82,20 @@ end;
 
 function SolvePart1(const InputLines: TStrings): String;
 var
-  Pairs: array of TCountPair;
+  Pairs: TPairs;
 begin
     Pairs := GetPairs(InputLines);
-    TPairHelper.Sort(Pairs, TPairComparer.Construct(@ByCountDesc));
-
-    Result := GetResultThree(Pairs);
+    Sort(Pairs, Descending);
+    Result := GetResult(Pairs);
 end;
 
 function SolvePart2(const InputLines: TStrings): String;
 var
-  Pairs: array of TCountPair;
+  Pairs: TPairs;
 begin
   Pairs := GetPairs(InputLines);
-  TPairHelper.Sort(Pairs, TPairComparer.Construct(@ByCountAsc));
-
-  Result := GetResultThree(Pairs);
+  Sort(Pairs, Ascending);
+  Result := GetResult(Pairs);
 end;
 
 end.
