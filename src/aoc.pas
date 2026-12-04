@@ -5,7 +5,7 @@ uses
   Classes,
   SysUtils,
   AocInput,
-  Day01 , Day02, Day03{ ADD-DAY-USES };
+  Day01 , Day02, Day03, Day04{ ADD-DAY-USES };
 
   procedure PrintUsage;
   begin
@@ -19,6 +19,7 @@ uses
       1: Result := True;
             2: Result := True;
         3: Result := True;
+        4: Result := True;
     { ADD-DAY-SUPPORT }
       else
         Result := False;
@@ -44,6 +45,11 @@ uses
         Result := Day03.SolvePart1(InputLines)
       else
         Result := Day03.SolvePart2(InputLines);
+        4:
+      if PartNumber = 1 then
+        Result := Day04.SolvePart1(InputLines)
+      else
+        Result := Day04.SolvePart2(InputLines);
     { ADD-DAY-DISPATCH }
       else
         raise Exception.CreateFmt('Day %d has not been added yet.', [DayNumber]);
@@ -55,6 +61,7 @@ var
   PartNumber: integer;
   InputName: string;
   InputPath: string;
+  InputDir: string;
   ProjectRoot: string;
   InputLines: TStringList;
   Answer: string;
@@ -97,8 +104,21 @@ begin
   end;
 
   ProjectRoot := ExtractFileDir(ExtractFileDir(ExpandFileName(ParamStr(0))));
-  InputPath := IncludeTrailingPathDelimiter(ProjectRoot) + 'data' +
-    PathDelim + 'day' + Format('%.2d', [DayNumber]) + PathDelim + InputName;
+  InputDir := IncludeTrailingPathDelimiter(ProjectRoot) + 'data' +
+    PathDelim + 'day' + Format('%.2d', [DayNumber]) + PathDelim;
+  InputPath := InputDir + InputName;
+
+  { Some days have a different example per part: fall back to exampleN.txt. }
+  if (InputName = 'example.txt') and not FileExists(InputPath) then
+  begin
+    InputPath := InputDir + Format('example%d.txt', [PartNumber]);
+    if not FileExists(InputPath) then
+    begin
+      WriteLn(ErrOutput, 'Input file not found: ', InputDir, 'example.txt (or ',
+        ExtractFileName(InputPath), ')');
+      Halt(1);
+    end;
+  end;
 
   try
     InputLines := LoadInputLines(InputPath);
