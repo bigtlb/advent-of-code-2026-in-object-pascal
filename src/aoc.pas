@@ -5,7 +5,7 @@ uses
   Classes,
   SysUtils,
   AocInput,
-  Day01 , Day02, Day03, Day04, Day05{ ADD-DAY-USES };
+  Day01 , Day02, Day03, Day04, Day05, Day06{ ADD-DAY-USES };
 
   procedure PrintUsage;
   begin
@@ -21,6 +21,7 @@ uses
         3: Result := True;
         4: Result := True;
         5: Result := True;
+        6: Result := True;
     { ADD-DAY-SUPPORT }
       else
         Result := False;
@@ -28,7 +29,7 @@ uses
   end;
 
   function SolveDay(const DayNumber, PartNumber: integer;
-  const InputLines: TStrings): string;
+  const InputLines: TStrings; const IsExample: Boolean): string;
   begin
     case DayNumber of
       1:
@@ -56,6 +57,11 @@ uses
         Result := Day05.SolvePart1(InputLines)
       else
         Result := Day05.SolvePart2(InputLines);
+        6:
+      if PartNumber = 1 then
+        Result := Day06.SolvePart1(InputLines)
+      else
+        Result := Day06.SolvePart2(InputLines, IsExample);
     { ADD-DAY-DISPATCH }
       else
         raise Exception.CreateFmt('Day %d has not been added yet.', [DayNumber]);
@@ -71,6 +77,7 @@ var
   ProjectRoot: string;
   InputLines: TStringList;
   Answer: string;
+  IsExample: Boolean;
 begin
   if (ParamCount < 2) or (ParamCount > 3) then
   begin
@@ -92,10 +99,14 @@ begin
   end;
 
   InputName := 'input.txt';
+  IsExample := False;
   if ParamCount = 3 then
   begin
     if ParamStr(3) = '--example' then
-      InputName := 'example.txt'
+    begin
+      InputName := 'example.txt';
+      IsExample := True;
+    end
     else if ParamStr(3) <> '--input' then
     begin
       PrintUsage;
@@ -129,7 +140,7 @@ begin
   try
     InputLines := LoadInputLines(InputPath);
     try
-      Answer := SolveDay(DayNumber, PartNumber, InputLines);
+      Answer := SolveDay(DayNumber, PartNumber, InputLines, IsExample);
       WriteLn('Day ', Format('%.2d', [DayNumber]), ', Part ', PartNumber, ': ', Answer);
     finally
       InputLines.Free;
