@@ -20,16 +20,16 @@ type
  TPairHelper = specialize TArrayHelper<TCountPair>;
  TPairComparer = specialize TComparer<TCountPair>;
  TPairs = array of TCountPair;
- TPairCompare = function(constref Left, Right: TCountPair): Integer;
+ TPairCompare = function(const Left, Right: TCountPair): Integer;
  TSortDir = (Ascending, Descending);
 
 
-function ByCountAsc(constref Left, Right: TCountPair): Integer;
+function ByCountAsc(const Left, Right: TCountPair): Integer;
 begin
   Result := CompareValue(Left.Value, Right.Value);
 end;
 
-function ByCountDesc(constref Left, Right: TCountPair): Integer;
+function ByCountDesc(const Left, Right: TCountPair): Integer;
 begin
   Result := ByCountAsc(Right, Left);
 end;
