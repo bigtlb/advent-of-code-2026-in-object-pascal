@@ -5,7 +5,7 @@ uses
   Classes,
   SysUtils,
   AocInput,
-  Day01 , Day02, Day03, Day04, Day05, Day06{ ADD-DAY-USES };
+  Day01 , Day02, Day03, Day04, Day05, Day06, Day07{ ADD-DAY-USES };
 
   procedure PrintUsage;
   begin
@@ -22,6 +22,7 @@ uses
         4: Result := True;
         5: Result := True;
         6: Result := True;
+        7: Result := True;
     { ADD-DAY-SUPPORT }
       else
         Result := False;
@@ -62,6 +63,11 @@ uses
         Result := Day06.SolvePart1(InputLines)
       else
         Result := Day06.SolvePart2(InputLines, IsExample);
+        7:
+      if PartNumber = 1 then
+        Result := Day07.SolvePart1(InputLines)
+      else
+        Result := Day07.SolvePart2(InputLines);
     { ADD-DAY-DISPATCH }
       else
         raise Exception.CreateFmt('Day %d has not been added yet.', [DayNumber]);

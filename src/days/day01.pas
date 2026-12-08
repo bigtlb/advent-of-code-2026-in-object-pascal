@@ -11,6 +11,9 @@ function SolvePart1(const InputLines: TStrings): String;
 function SolvePart2(const InputLines: TStrings): String;
 
 implementation
+{$IF FPC_FULLVERSION >= 30301}
+  {$DEFINE CMP_CONST}
+{$ENDIF}
 uses
   SysUtils, Generics.Collections, Generics.Defaults, Math;
 
@@ -20,16 +23,16 @@ type
  TPairHelper = specialize TArrayHelper<TCountPair>;
  TPairComparer = specialize TComparer<TCountPair>;
  TPairs = array of TCountPair;
- TPairCompare = function(const Left, Right: TCountPair): Integer;
+ TPairCompare = function({$IFDEF CMP_CONST}const{$ELSE}constref{$ENDIF} Left, Right: TCountPair): Integer;
  TSortDir = (Ascending, Descending);
 
 
-function ByCountAsc(const Left, Right: TCountPair): Integer;
+function ByCountAsc({$IFDEF CMP_CONST}const{$ELSE}constref{$ENDIF} Left, Right: TCountPair): Integer;
 begin
   Result := CompareValue(Left.Value, Right.Value);
 end;
 
-function ByCountDesc(const Left, Right: TCountPair): Integer;
+function ByCountDesc({$IFDEF CMP_CONST}const{$ELSE}constref{$ENDIF} Left, Right: TCountPair): Integer;
 begin
   Result := ByCountAsc(Right, Left);
 end;
