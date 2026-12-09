@@ -270,6 +270,366 @@ begin
   Result := IntToStr(Score);
 end;
 
+
+{ ---------- Part 2: complete the board as one closed loop ---------- }
+
+type
+  TEdgeState = (esUnknown, esOn, esOff);
+
+  TLoopState = record
+    Edges: array of TEdgeState; // horizontal edges [0..CellCount), vertical edges [CellCount..2*CellCount)
+    OnCount: array of Integer;  // number of On edges touching each cell
+    Partner: array of Integer;  // other end of a path segment (only valid when OnCount = 1)
+    OnEdgeTotal: Integer;
+  end;
+
+function CloneLoopState(const State: TLoopState): TLoopState;
+begin
+  Result.Edges := Copy(State.Edges);
+  Result.OnCount := Copy(State.OnCount);
+  Result.Partner := Copy(State.Partner);
+  Result.OnEdgeTotal := State.OnEdgeTotal;
+end;
+
+function TileDirections(const TraceType: TTraceType): TDirectionSet;
+begin
+  case TraceType of
+    ttVertical: Result := [dtUp, dtDown];
+    ttHorizontal: Result := [dtLeft, dtRight];
+    ttRightBottom: Result := [dtDown, dtRight];
+    ttLeftBottom: Result := [dtDown, dtLeft];
+    ttRightTop: Result := [dtUp, dtRight];
+    ttLeftTop: Result := [dtUp, dtLeft];
+  else
+    Result := [];
+  end;
+end;
+
+function TileFromDirections(const Directions: TDirectionSet): TTraceType;
+begin
+  if Directions = [dtUp, dtDown] then
+    Result := ttVertical
+  else if Directions = [dtLeft, dtRight] then
+    Result := ttHorizontal
+  else if Directions = [dtDown, dtRight] then
+    Result := ttRightBottom
+  else if Directions = [dtDown, dtLeft] then
+    Result := ttLeftBottom
+  else if Directions = [dtUp, dtRight] then
+    Result := ttRightTop
+  else if Directions = [dtUp, dtLeft] then
+    Result := ttLeftTop
+  else
+    Result := ttUnknown;
+end;
+
+function RepairBoard(var CircuitBoard: TCircuitBoard): Boolean;
+var
+  Width, Height, CellCount, TraceCellCount: Integer;
+  IsTraceCell: array of Boolean;
+  Worklist: array of Integer;
+  WorkCount: Integer;
+  State, Solution: TLoopState;
+  Cell, Edge: Integer;
+  Dir: TDirections;
+  Directions: TDirectionSet;
+
+  function EdgeOf(Cell: Integer; Dir: TDirections): Integer;
+  var
+    R, C: Integer;
+  begin
+    R := Cell div Width;
+    C := Cell mod Width;
+    Result := -1;
+    case Dir of
+      dtUp: if R > 0 then Result := CellCount + (R - 1) * Width + C;
+      dtDown: if R < Height - 1 then Result := CellCount + R * Width + C;
+      dtLeft: if C > 0 then Result := R * Width + C - 1;
+      dtRight: if C < Width - 1 then Result := R * Width + C;
+    end;
+  end;
+
+  function NeighbourOf(Cell: Integer; Dir: TDirections): Integer;
+  begin
+    Result := -1;
+    case Dir of
+      dtUp: Result := Cell - Width;
+      dtDown: Result := Cell + Width;
+      dtLeft: Result := Cell - 1;
+      dtRight: Result := Cell + 1;
+    end;
+  end;
+
+  procedure PushCell(Cell: Integer);
+  begin
+    if WorkCount = Length(Worklist) then
+      SetLength(Worklist, WorkCount * 2 + 16);
+    Worklist[WorkCount] := Cell;
+    Inc(WorkCount);
+  end;
+
+  // Sets an edge, keeping path-segment ends up to date.
+  // Returns False if this breaks a rule (conflict, T-junction, or closing a loop too early).
+  function SetEdge(var State: TLoopState; Edge: Integer; Value: TEdgeState): Boolean;
+  var
+    A, B, EndA, EndB: Integer;
+  begin
+    if State.Edges[Edge] = Value then
+      Exit(True);
+    if State.Edges[Edge] <> esUnknown then
+      Exit(False);
+
+    if Edge < CellCount then
+    begin
+      A := Edge;
+      B := Edge + 1;
+    end
+    else
+    begin
+      A := Edge - CellCount;
+      B := A + Width;
+    end;
+
+    if Value = esOn then
+    begin
+      if not (IsTraceCell[A] and IsTraceCell[B]) then
+        Exit(False);
+      if (State.OnCount[A] >= 2) or (State.OnCount[B] >= 2) then
+        Exit(False);
+
+      if State.OnCount[A] = 0 then EndA := A else EndA := State.Partner[A];
+      if State.OnCount[B] = 0 then EndB := B else EndB := State.Partner[B];
+
+      if EndA = B then
+      begin
+        // Joining the two ends of one segment closes a loop:
+        // only allowed if it is the last edge of the single big loop
+        if State.OnEdgeTotal + 1 <> TraceCellCount then
+          Exit(False);
+      end
+      else
+      begin
+        State.Partner[EndA] := EndB;
+        State.Partner[EndB] := EndA;
+      end;
+
+      Inc(State.OnCount[A]);
+      Inc(State.OnCount[B]);
+      Inc(State.OnEdgeTotal);
+      PushCell(EndA);
+      PushCell(EndB);
+    end;
+
+    State.Edges[Edge] := Value;
+    PushCell(A);
+    PushCell(B);
+    Result := True;
+  end;
+
+  // Applies the local rules to one cell. Returns False on a contradiction.
+  function CheckCell(var State: TLoopState; Cell: Integer): Boolean;
+  var
+    Dir: TDirections;
+    Edge, OnEdges, UnknownEdges: Integer;
+  begin
+    Result := True;
+    if not IsTraceCell[Cell] then
+      Exit;
+
+    OnEdges := 0;
+    UnknownEdges := 0;
+    for Dir := Low(TDirections) to High(TDirections) do
+    begin
+      Edge := EdgeOf(Cell, Dir);
+      if Edge < 0 then
+        Continue;
+      case State.Edges[Edge] of
+        esOn: Inc(OnEdges);
+        esUnknown: Inc(UnknownEdges);
+      end;
+    end;
+
+    if (OnEdges > 2) or (OnEdges + UnknownEdges < 2) then
+      Exit(False);
+    if UnknownEdges = 0 then
+      Exit;
+
+    for Dir := Low(TDirections) to High(TDirections) do
+    begin
+      Edge := EdgeOf(Cell, Dir);
+      if (Edge < 0) or (State.Edges[Edge] <> esUnknown) then
+        Continue;
+
+      if OnEdges = 2 then
+      begin
+        // Already has both connections: everything else is off
+        if not SetEdge(State, Edge, esOff) then
+          Exit(False);
+      end
+      else if OnEdges + UnknownEdges = 2 then
+      begin
+        // Only two possible connections left: both must be on
+        if not SetEdge(State, Edge, esOn) then
+          Exit(False);
+      end
+      else if (OnEdges = 1) and (NeighbourOf(Cell, Dir) = State.Partner[Cell])
+        and (State.OnEdgeTotal + 1 <> TraceCellCount) then
+      begin
+        // Connecting to our own segment's other end would close a small loop
+        if not SetEdge(State, Edge, esOff) then
+          Exit(False);
+      end;
+    end;
+  end;
+
+  function Propagate(var State: TLoopState): Boolean;
+  var
+    Cell: Integer;
+  begin
+    while WorkCount > 0 do
+    begin
+      Dec(WorkCount);
+      Cell := Worklist[WorkCount];
+      if not CheckCell(State, Cell) then
+      begin
+        WorkCount := 0;
+        Exit(False);
+      end;
+    end;
+    Result := True;
+  end;
+
+  // Propagates, and if that isn't enough, guesses an edge and recurses.
+  function Search(var State: TLoopState): Boolean;
+  var
+    Cell, BestCell, BestScore, Score, Edge: Integer;
+    Dir: TDirections;
+    Trial: TLoopState;
+  begin
+    if not Propagate(State) then
+      Exit(False);
+
+    if State.OnEdgeTotal = TraceCellCount then
+    begin
+      Solution := State;
+      Exit(True);
+    end;
+
+    // Branch on the unfinished cell with the fewest options, preferring segment ends
+    BestCell := -1;
+    BestScore := MaxInt;
+    for Cell := 0 to CellCount - 1 do
+    begin
+      if (not IsTraceCell[Cell]) or (State.OnCount[Cell] >= 2) then
+        Continue;
+      Score := 0;
+      for Dir := Low(TDirections) to High(TDirections) do
+      begin
+        Edge := EdgeOf(Cell, Dir);
+        if (Edge >= 0) and (State.Edges[Edge] = esUnknown) then
+          Inc(Score);
+      end;
+      if State.OnCount[Cell] = 0 then
+        Inc(Score, 10);
+      if Score < BestScore then
+      begin
+        BestScore := Score;
+        BestCell := Cell;
+      end;
+    end;
+    if BestCell < 0 then
+      Exit(False);
+
+    // The cell needs at least one more connection, so one of its unknown edges must be on
+    for Dir := Low(TDirections) to High(TDirections) do
+    begin
+      Edge := EdgeOf(BestCell, Dir);
+      if (Edge < 0) or (State.Edges[Edge] <> esUnknown) then
+        Continue;
+      Trial := CloneLoopState(State);
+      if SetEdge(Trial, Edge, esOn) and Search(Trial) then
+        Exit(True);
+      WorkCount := 0;
+    end;
+    Result := False;
+  end;
+
+begin
+  Result := False;
+  Height := Length(CircuitBoard);
+  Width := Length(CircuitBoard[0]);
+  CellCount := Width * Height;
+  WorkCount := 0;
+  Worklist := nil;
+
+  SetLength(IsTraceCell, CellCount);
+  TraceCellCount := 0;
+  for Cell := 0 to CellCount - 1 do
+  begin
+    IsTraceCell[Cell] := CircuitBoard[Cell div Width, Cell mod Width] <> ttBlocked;
+    if IsTraceCell[Cell] then
+      Inc(TraceCellCount);
+  end;
+
+  State.Edges := nil;
+  State.OnCount := nil;
+  State.Partner := nil;
+  SetLength(State.Edges, 2 * CellCount);
+  SetLength(State.OnCount, CellCount);
+  SetLength(State.Partner, CellCount);
+  for Edge := 0 to High(State.Edges) do
+    State.Edges[Edge] := esUnknown;
+  for Cell := 0 to CellCount - 1 do
+  begin
+    State.OnCount[Cell] := 0;
+    State.Partner[Cell] := -1;
+  end;
+  State.OnEdgeTotal := 0;
+
+  // Fixed information: obstructions have no edges, known traces have exactly their two
+  for Cell := 0 to CellCount - 1 do
+  begin
+    Directions := TileDirections(CircuitBoard[Cell div Width, Cell mod Width]);
+    for Dir := Low(TDirections) to High(TDirections) do
+    begin
+      Edge := EdgeOf(Cell, Dir);
+      if Dir in Directions then
+      begin
+        if (Edge < 0) or not SetEdge(State, Edge, esOn) then
+          Exit(False);
+      end
+      else if Edge >= 0 then
+      begin
+        if (not IsTraceCell[Cell]) or (Directions <> []) then
+          if not SetEdge(State, Edge, esOff) then
+            Exit(False);
+      end;
+    end;
+  end;
+
+  for Cell := 0 to CellCount - 1 do
+    PushCell(Cell);
+
+  if not Search(State) then
+    Exit(False);
+
+  // Turn the solved edges back into tiles
+  for Cell := 0 to CellCount - 1 do
+  begin
+    if not IsTraceCell[Cell] then
+      Continue;
+    Directions := [];
+    for Dir := Low(TDirections) to High(TDirections) do
+    begin
+      Edge := EdgeOf(Cell, Dir);
+      if (Edge >= 0) and (Solution.Edges[Edge] = esOn) then
+        Include(Directions, Dir);
+    end;
+    CircuitBoard[Cell div Width, Cell mod Width] := TileFromDirections(Directions);
+  end;
+  Result := True;
+end;
+
 function SolvePart1(const InputLines: TStrings): String;
 var
   CircuitBoard: TCircuitBoard;
@@ -280,8 +640,13 @@ begin
 end;
 
 function SolvePart2(const InputLines: TStrings): String;
+var
+  CircuitBoard: TCircuitBoard;
 begin
-  Result := 'Not implemented';
+  CircuitBoard := ParseBoard(InputLines);
+  if not RepairBoard(CircuitBoard) then
+    Exit('No solution found');
+  Result := ScoreBoardPrintingTime(CircuitBoard);
 end;
 
 end.
